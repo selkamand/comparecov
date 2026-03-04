@@ -1,0 +1,97 @@
+---
+title: "algorithm"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{algorithm}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+```{r setup}
+library(comparecov)
+```
+
+## Overview
+
+**comparecov** compares how the observed breadth and depth of coverage of a short read genome alignment relates to the theoretical expectation assuming reads were randomly sampled from the reference genome.
+
+Primarily designed for use in the micrite-sleuth pipeline, to identify cases where suspected microbial reads actually represent host-contamination, and therefore have substantially lower breadth of coverage than expected.
+
+
+## Estimating Expected Coverage
+
+Given that we know 
+
+1. Mean Read Length (L)
+2. Number of Reads (N)
+3. Target Genome Size (G)
+
+We can estimate expected depth of genome coverage as
+
+$$
+C = \frac{L \times N}{G}
+$$
+
+For example if our genome is 1000 bp, and we have 50 reads, each 100 bp in length our expected coverage should be 5x
+
+```{r}
+G <- 1000 # Genome Size (in base-pairs)
+L <- 100 # Average read size (in base-pairs)
+N <- 50 # Number of reads in total
+
+C <- (L * N) / G
+
+sprintf("Aligning %d reads with an average length of %d bp to a reference genome of %d bp should produce a %.1fX depth of coverage", N, L, G, C)
+```
+
+<!-- Now obviously our observed coverage will almost always be lower. But if we want,  we can estimate the probability of observing a depth of coverage ($C_{observed}$) Given Expected coverage ($C_expected$).  -->
+
+If our observed depth of coverage is far lower than our theoretical expectation we should be concerned our reads didn't come from that genome.
+
+The more interesting question, however, is whether breadth of coverage aligns with our expectations.
+
+In the example above, we know each base should (on average) be covered by 5 reads. We can use the poisson distribution to generate the per-base depth of coverage the coverage of each 1000 bases in the reference genome ($\lambda = C_{expected}$).
+
+<!-- Note that using the poisson distribution assumes coverage of each base in the genome is independent from all others. While this assumption is certainly breached for any single stretch of the sequence (neighbouring bases are far more likely to have similar coverage values) once aggregated genome wide the per-base coverage statistics do tend to act as though they are independent). We can demonstrate this with simulated alignments (not yet done) -->
+
+```{r}
+set.seed(111)
+poisson_probabilities(lambda = 5) |> barplot(xlab = "Depth of Coverage (X)", ylab = "Proportion of Genome", main = "Breadth of Coverage")
+
+#stats::rpois(n = 1000, lambda = 5) |> hist()
+#stats::dpois(x = 1000, lambda = 5) 
+```
+
+You can see from this idealised distribution we expect most bases to have around ~5x coverage, and less than 5% of the genome will be covered at <= 1x.
+
+We can then compare this ideal distribution to what we observe once we actually align the reads file (e.g. by running mosdepth or picard coverage stats). If our observed breadth of coverage is far lower than expected, it means our reads a heavily biased to cover specific parts of the genome - and that we need to carefully check whether those reads actually represent contamination, repetitive elements, etc.
+
+## Example Case Study
+
+Say we have 700 reads (50 bp average len) that we think might belong to `Porcine circovirus 1`, a virus that causes disease in pigs.
+
+Based on the refseq reference genome (GCF_000837765.1), the genome is 1,758 bp long. Lets check whether coverage profiles support this.
+
+1. Align the reads to the reference genome (e.g. using bowtie2)
+2. Compute the observed coverage histograph (what proportion of bases are covered at each depth). See `mosdepth` for how to do this.
+
+We'll use an example mosdepth file to extract the observed coverage histogram: `porcine_circovirus_1.fcov20.mosdepth.global.dist.txt`
+
+```{r}
+parse_mosdepth_histogram("porcine_circovirus_1.fcov20.mosdepth.global.dist.txt")
+```
+
+
+
+
+
+
+
+
