@@ -16,6 +16,7 @@ knitr::opts_chunk$set(
 
 ```{r setup}
 library(comparecov)
+library(ggplot2)
 ```
 
 ## Overview
@@ -82,10 +83,59 @@ Based on the refseq reference genome (GCF_000837765.1), the genome is 1,758 bp l
 1. Align the reads to the reference genome (e.g. using bowtie2)
 2. Compute the observed coverage histograph (what proportion of bases are covered at each depth). See `mosdepth` for how to do this.
 
-We'll use an example mosdepth file to extract the observed coverage histogram: `porcine_circovirus_1.fcov20.mosdepth.global.dist.txt`
+We'll use an example mosdepth file to extract the observed coverage histogram: `porcine_circovirus.mosdepth.global.dist.txt`
 
 ```{r}
-parse_mosdepth_histogram("porcine_circovirus_1.fcov20.mosdepth.global.dist.txt")
+
+#L <- 50
+#N <- 700
+#G <- 1758
+
+C_expected <- calculate_expected_coverage(n_reads = 700, avg_length = 50, genome_size = 1758)
+C_expected # Average theoretical coverage of any base
+
+# Plus or minus 10% theoretical depth of coverage
+m = 0.1*C_expected
+
+path_mosdepth <- system.file("porcine_circovirus.mosdepth.global.dist.txt", package = "comparecov")
+observed_depth_data <- parse_mosdepth_histogram(path_mosdepth)
+
+head(observed_depth_data)
+
+max_depth_described_by_mosdepth <- max(observed_depth_data$depth, 10, na.rm = TRUE)
+ps <- poisson_probabilities(C_expected, max_depth = max_depth_described_by_mosdepth)
+plot_poisson_probabilities(ps)
+
+# Calculate the genome proportion we'd expect to have >= 
+observed_depth_data$expected_genome_prop <- 
+  # Probability of having depth > depth column given expected coverage (C_expected) PLUS
+  ppois(observed_depth_data$depth, lambda = C_expected, lower.tail = FALSE) + 
+  # Probability of having exactly that depth 
+  dpois(observed_depth_data$depth, lambda = C_expected)
+
+# Black dots = observed coverage from mosdepth
+# Red dots = theoretical breadth of coverage expected given the expected average depth of coverage if coverage is uniformly distributed
+# Red area = range of theoretical breadth of coverage given +/- 10% error in our estimate of average depth of coverage
+# I don't think I like this metric
+observed_depth_data |>
+  ggplot(aes(x = depth, y = prop_genome_covered_at_depth_or_greater)) +
+  geom_col(fill="grey60") + 
+  geom_point() +
+  geom_line() +
+  geom_hline(yintercept = 1-expected_prop_of_bases_uncovered) + 
+  geom_point(aes(y=expected_genome_prop), colour = "red") +
+  geom_line(aes(y=expected_genome_prop), colour = "red") +
+  geom_ribbon(aes(
+      ymin=expected_proportion_of_bases_with_depth_greater_or_equal_to(depth, c(C_expected-m)),
+      ymax=expected_proportion_of_bases_with_depth_greater_or_equal_to(depth, c(C_expected+m))
+    ), 
+    fill = "red", alpha = 0.2) +
+  scale_x_continuous(labels = scales::number, breaks = observed_depth_data$depth, expand = expansion(c(0.01, 0.01))) +
+  scale_y_continuous(expand = expansion(c(0, 0.05)), labels = scales::percent) +
+  ylab("Proportion of Covered at >= Depth") +
+  xlab("Depth of Coverage") +
+  theme_bw() +
+  theme(panel.grid.major.x = element_blank(), panel.grid.minor.x = element_blank())
 ```
 
 

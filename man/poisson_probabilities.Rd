@@ -4,10 +4,12 @@
 \alias{poisson_probabilities}
 \title{Poisson probabilities up to ~4 standard deviations above the mean}
 \usage{
-poisson_probabilities(lambda)
+poisson_probabilities(lambda, max_depth = ceiling(lambda + 4 * sqrt(lambda)))
 }
 \arguments{
 \item{lambda}{Numeric scalar. The Poisson mean (and variance).}
+
+\item{max_depth}{calculate probabilities for integers in the range 0:max_depth (integer)}
 }
 \value{
 A named numeric vector of probabilities. Names are the integer
